@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Olympic Multi-Medal Athletes · Year → Athlete Sankey</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3-sankey@0.12.3/dist/d3-sankey.min.js"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      margin: 0; padding: 20px;
+      background: #f8f9fa; color: #333; line-height: 1.6;
+    }
+    .container {
+      max-width: 1200px; margin: auto;
+      background: #fff; padding: 30px;
+      border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    h1 {
+      color: #0066cc; margin-top: 0;
+      font-size: 28px;
+      border-bottom: 2px solid #eaeaea;
+      padding-bottom: 10px;
+    }
+    p.description {
+      margin-bottom: 25px;
+    }
+    .upload {
+      border: 2px dashed #ccc;
+      padding: 30px; text-align: center;
+      border-radius: 8px; background: #fafafa;
+      cursor: pointer; transition: all 0.3s ease;
+      margin-bottom: 20px;
+    }
+    .upload:hover {
+      background: #f0f7ff; border-color: #0066cc;
+    }
+    .upload-icon {
+      font-size: 40px; color: #0066cc; margin-bottom: 10px;
+    }
+    #file-input { display: none; }
+    .status-bar {
+      margin-top: 15px; padding: 10px;
+      border-radius: 6px; font-size: 14px;
+      display: none;
+    }
+    .status-success {
+      background: #e6f7e6; color: #2c662d;
+      border-left: 4px solid #2c662d;
+    }
+    .status-error {
+      background: #ffebee; color: #c62828;
+      border-left: 4px solid #c62828;
+    }
+    .controls {
+      display: none; margin: 20px 0;
+      padding: 15px; background: #f5f9ff;
+      border-left: 4px solid #0066cc;
+      border-radius: 8px;
+      gap: 15px; align-items: center;
+      flex-wrap: wrap; display: flex;
+    }
+    .control-group { display: flex; gap: 10px; align-items: center; }
+    select, button {
+      padding: 8px 12px; font-size: 14px;
+      border-radius: 6px; outline: none;
+    }
+    select {
+      border: 1px solid #ccc; background: #fff;
+      cursor: pointer;
+    }
+    button {
+      background: #0066cc; color: #fff;
+      border: none; font-weight: 600;
+      cursor: pointer; transition: background .3s;
+      display: flex; align-items: center; gap: 5px;
+    }
+    button:hover { background: #004e9c; }
+    .year-filter { display: flex; gap: 10px; flex-wrap: wrap; }
+    .year-checkbox { display: flex; align-items: center; gap: 5px; }
+    #chart {
+      width: 100%; height: 600px;
+      margin-top: 20px;
+      border: 1px solid #eaeaea;
+      border-radius: 8px;
+      background: #fff;
+      overflow: hidden;
+    }
+    .loading {
+      text-align: center; padding: 30px; display: none;
+    }
+    .loading-spinner {
+      border: 5px solid #f3f3f3;
+      border-top: 5px solid #0066cc;
+      border-radius: 50%;
+      width: 40px; height: 40px;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 15px;
+    }
+    @keyframes spin { 0%{transform:rotate(0)} 100%{transform:rotate(360deg)} }
+    .no-data {
+      display: none; text-align: center;
+      padding: 100px 0; color: #666; font-size: 18px;
+    }
+    .chart-container { position: relative; }
+    .chart-overlay {
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(255,255,255,0.8);
+      display: none;
+      align-items: center; justify-content: center;
+    }
+    .tooltip {
+      position: absolute; pointer-events: none;
+      background: #fff; border: 1px solid #ddd;
+      padding: 12px; border-radius: 6px;
+      opacity: 0; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      max-width: 250px;
+    }
+    .tooltip h4 { margin:0 0 8px; color:#0066cc }
+    .tooltip p { margin:0; color:#555 }
+    .legend {
+      display: flex; gap: 15px;
+      margin-top:20px; background: #f8f8f8;
+      padding:15px; border-radius:6px;
+    }
+    .legend-item { display:flex; gap:6px; align-items:center }
+    .legend-color {
+      width:16px; height:16px; border-radius:3px;
+      display:inline-block;
+    }
+    .tabs { display: flex; border-bottom:1px solid #ddd; margin-bottom:20px }
+    .tab {
+      padding:10px 20px; cursor: pointer;
+      border:1px solid transparent; margin-bottom:-1px;
+      font-weight:500;
+    }
+    .tab.active {
+      border:1px solid #ddd; border-bottom-color:#fff;
+      background:#fff; border-top-left-radius:4px;
+      border-top-right-radius:4px;
+    }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+    .example-data {
+      margin-top: 20px;
+      padding: 15px;
+      background: #f8f8f8;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+    .example-data pre {
+      margin: 0;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="tabs">
+      <div class="tab active" data-tab="viz">Visualization</div>
+    </div>
+
+    <!-- ==== VISUALIZATION TAB ==== -->
+    <div id="viz-tab" class="tab-content active">
+      <h1>Olympic Multi-Medal Athletes Visualization</h1>
+      <p class="description">
+      This Sankey diagram visualizes the flow of Olympic multi-medal athletes from each selected year to the athletes with multiple medals. Each blue node on the left represents an Olympic year, and each green node on the right represents an athlete. The width of each connecting flow indicates the number of medals won by that athlete in that year.
+      </p>
+
+      <div class="upload" id="upload-area">
+        <div class="upload-icon">📤</div>
+        <div class="upload-text">Click or Drop CSV File Here</div>
+        <div style="font-size:14px;color:#666;margin-top:5px;">
+          Required headers: Name, Year, Medal_Count
+        </div>
+        <input type="file" id="file-input" accept=".csv" />
+      </div>
+      <div id="status-bar" class="status-bar"></div>
+
+      <div class="example-data">
+        <p>Example data format (you can also paste data here):</p>
+        <textarea id="example-data" rows="8" style="width:100%;margin-top:10px;font-family:monospace;">Name,Year,Medal_Count
+Michael Ii,2012,6
+Alicia Coutts,2012,5
+Allison Schmitt,2012,5
+Melissa Franklin,2012,5
+Ryan Lochte,2012,5</textarea>
+        <button id="use-example" style="margin-top:10px;">Use This Data</button>
+      </div>
+
+      <div class="controls" id="controls">
+        <div class="control-group">
+          <label for="min-medals">Minimum Medals:</label>
+          <select id="min-medals">
+            <option value="1">1+</option>
+            <option value="2" selected>2+</option>
+            <option value="3">3+</option>
+            <option value="4">4+</option>
+            <option value="5">5+</option>
+            <option value="6">6+</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label>Olympic Years:</label>
+          <div id="year-filter" class="year-filter"></div>
+        </div>
+        <button id="draw">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+            <path d="M11 2a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3h6z"/>
+            <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z"/>
+          </svg>
+          Generate Visualization
+        </button>
+      </div>
+
+      <div id="loading" class="loading">
+        <div class="loading-spinner"></div>
+        <div>Processing data…</div>
+      </div>
+
+      <div id="no-data" class="no-data">
+        <p>No athletes match the current filter criteria.</p>
+      </div>
+
+      <div class="chart-container">
+        <div id="chart"></div>
+        <div id="chart-overlay" class="chart-overlay">
+          <div>
+            <div style="font-size:24px;">👆</div>
+            <div>Please select at least one year</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tooltip" id="tooltip"></div>
+
+      <div class="legend">
+        <div class="legend-item">
+          <span class="legend-color" style="background-color:#3498db;"></span> Year
+        </div>
+        <div class="legend-item">
+          <span class="legend-color" style="background-color:#2ecc71;"></span> Athlete
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  // ----- Tabs -----
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById(tab.dataset.tab + '-tab').classList.add('active');
+    });
+  });
+
+  // ----- DOM refs -----
+  const uploadArea   = d3.select('#upload-area');
+  const fileInput    = d3.select('#file-input');
+  const statusBar    = d3.select('#status-bar');
+  const controls     = d3.select('#controls');
+  const yearFilter   = d3.select('#year-filter');
+  const drawBtn      = d3.select('#draw');
+  const loading      = d3.select('#loading');
+  const noData       = d3.select('#no-data');
+  const chartOverlay = d3.select('#chart-overlay');
+  const tooltip      = d3.select('#tooltip');
+  const exampleData  = d3.select('#example-data');
+  const useExampleBtn = d3.select('#use-example');
+
+  let rawData = [], allYears = [], selectedYears = [];
+
+  // ----- File upload handlers -----
+  uploadArea
+    .on('click', () => fileInput.node().click())
+    .on('dragover', (e) => { e.preventDefault(); uploadArea.classed('hover', true); })
+    .on('dragleave', () => uploadArea.classed('hover', false))
+    .on('drop', (e) => {
+      e.preventDefault();
+      uploadArea.classed('hover', false);
+      handleFile(e.dataTransfer.files[0]);
+    });
+
+  fileInput.on('change', e => handleFile(e.target.files[0]));
+  
+  // Example data handler
+  useExampleBtn.on('click', () => {
+    const csvData = exampleData.node().value;
+    if (csvData.trim() === '') {
+      showStatus('Please enter some data in the example textarea.', 'error');
+      return;
+    }
+    processCSVData(csvData);
+  });
+
+  function handleFile(file) {
+    if (!file || !file.name.endsWith('.csv')) {
+      showStatus('Please upload a CSV file.', 'error');
+      return;
+    }
+    showStatus('Reading file…', 'success');
+    const reader = new FileReader();
+    reader.onload = () => {
+      processCSVData(reader.result);
+    };
+    reader.onerror = () => showStatus('Error reading file.', 'error');
+    reader.readAsText(file);
+  }
+  
+  function processCSVData(csvText) {
+    rawData = d3.csvParse(csvText);
+    console.log('Columns:', rawData.columns);
+    const required = ['Name', 'Year', 'Medal_Count'];
+    const missing = required.filter(c => !rawData.columns.includes(c));
+    if (missing.length) {
+      showStatus(`Missing required columns: ${missing.join(', ')}`, 'error');
+      return;
+    }
+    
+    // Convert medal count to number
+    rawData.forEach(d => {
+      d.Medal_Count = +d.Medal_Count;
+      d.Year = String(d.Year); // Ensure year is a string for consistency
+    });
+    
+    // init years
+    allYears = Array.from(new Set(rawData.map(d => d.Year))).sort();
+    selectedYears = [...allYears];
+    buildYearCheckboxes();
+    controls.style('display','flex');
+    showStatus(`Loaded ${rawData.length} rows.`, 'success');
+  }
+
+  function buildYearCheckboxes() {
+    yearFilter.selectAll('*').remove();
+    allYears.forEach(yr => {
+      const cb = yearFilter.append('div').attr('class','year-checkbox');
+      cb.append('input')
+        .attr('type','checkbox')
+        .attr('id',`yr-${yr}`)
+        .attr('value',yr)
+        .property('checked',true)
+        .on('change', function() {
+          if (this.checked) selectedYears.push(this.value);
+          else selectedYears = selectedYears.filter(y => y !== this.value);
+        });
+      cb.append('label')
+        .attr('for',`yr-${yr}`)
+        .text(yr);
+    });
+  }
+
+  // ----- Draw button -----
+  drawBtn.on('click', () => {
+    if (selectedYears.length === 0) {
+      chartOverlay.style('display','flex');
+      return;
+    }
+    chartOverlay.style('display','none');
+    loading.style('display','block');
+    setTimeout(() => {
+      drawSankey();
+      loading.style('display','none');
+    }, 50);
+  });
+
+  // ----- Status -----
+  function showStatus(msg, type) {
+    statusBar
+      .text(msg)
+      .attr('class',`status-bar status-${type}`)
+      .style('display','block')
+      .style('opacity',1);
+    if (type==='success') {
+      setTimeout(() => {
+        statusBar.transition().duration(500).style('opacity',0)
+                 .on('end', () => statusBar.style('display','none').style('opacity',1));
+      }, 4000);
+    }
+  }
+
+  // ----- Sankey -----
+  function drawSankey() {
+    const minMedals = +d3.select('#min-medals').node().value;
+    
+    // Filter data based on selected years and minimum medals
+    const filteredData = rawData.filter(d => 
+      selectedYears.includes(d.Year) && 
+      d.Medal_Count >= minMedals
+    );
+    
+    if (!filteredData.length) {
+      noData.style('display','block');
+      d3.select('#chart').style('display','none');
+      return;
+    }
+    
+    noData.style('display','none');
+    d3.select('#chart').style('display','block');
+    
+    // Create links from years to athletes
+    const links = filteredData.map(d => ({
+      source: d.Year,
+      target: d.Name,
+      value: d.Medal_Count // Use medal count as the flow value
+    }));
+    
+    // Get unique nodes (years and athletes)
+    const nodes = Array.from(
+      new Set([...links.map(d => d.source), ...links.map(d => d.target)]),
+      name => ({ name })
+    );
+    
+    // Create indices for nodes
+    const index = new Map(nodes.map((d, i) => [d.name, i]));
+    
+    // Replace node names with indices in links
+    const sankeyLinks = links.map(d => ({
+      source: index.get(d.source),
+      target: index.get(d.target),
+      value: d.value
+    }));
+
+    // Clear & size the chart
+    d3.select('#chart').selectAll('*').remove();
+    const margin = {top: 10, right: 30, bottom: 10, left: 30};
+    const w = document.getElementById('chart').clientWidth - margin.left - margin.right;
+    const h = document.getElementById('chart').clientHeight - margin.top - margin.bottom;
+
+    // Generate Sankey diagram
+    const sankeyGen = d3.sankey()
+      .nodeWidth(25)
+      .nodePadding(15)
+      .extent([[margin.left, margin.top], [w - margin.right, h - margin.bottom]]);
+
+    const { nodes: sn, links: sl } = sankeyGen({
+      nodes: nodes.map(d => Object.assign({}, d)),
+      links: sankeyLinks.map(d => Object.assign({}, d))
+    });
+
+    // Create SVG
+    const svg = d3.select('#chart').append('svg')
+      .attr('width', w + margin.left + margin.right)
+      .attr('height', h + margin.top + margin.bottom);
+
+    // Colors
+    const yearColor = d3.scaleOrdinal()
+      .domain(selectedYears)
+      .range(d3.schemeBlues[selectedYears.length] || d3.schemeBlues[9]);
+      
+    const athletes = nodes.map(d => d.name).filter(n => !selectedYears.includes(n));
+    const athleteColor = d3.scaleOrdinal()
+      .domain(athletes)
+      .range(d3.schemeGreens[Math.min(athletes.length, 9)] || d3.schemeGreens[9]);
+
+    // Draw links
+    svg.append('g').attr('fill', 'none')
+      .selectAll('path')
+      .data(sl)
+      .enter().append('path')
+        .attr('d', d3.sankeyLinkHorizontal())
+        .attr('stroke', d => {
+          const srcName = nodes[d.source.index].name;
+          return selectedYears.includes(srcName) ? yearColor(srcName) : athleteColor(srcName);
+        })
+        .attr('stroke-width', d => Math.max(1, d.width))
+        .attr('stroke-opacity', 0.5)
+        .append('title')
+        .text(d => {
+          const src = nodes[d.source.index].name;
+          const tgt = nodes[d.target.index].name;
+          return `${src} → ${tgt}: ${d.value} medals`;
+        });
+
+    // Draw nodes
+    const nodeG = svg.append('g')
+      .selectAll('.node')
+      .data(sn)
+      .enter().append('g')
+        .attr('class', 'node')
+        .attr('transform', d => `translate(${d.x0},${d.y0})`);
+
+    // Node rectangles
+    nodeG.append('rect')
+      .attr('width', sankeyGen.nodeWidth())
+      .attr('height', d => d.y1 - d.y0)
+      .attr('fill', d => selectedYears.includes(d.name) ? yearColor(d.name) : athleteColor(d.name))
+      .attr('stroke', '#000')
+      .append('title')
+      .text(d => {
+        const totalMedals = d.sourceLinks.reduce((sum, link) => sum + link.value, 0) || 
+                           d.targetLinks.reduce((sum, link) => sum + link.value, 0);
+        return `${d.name}: ${totalMedals} medals`;
+      });
+
+    // Node labels
+    nodeG.append('text')
+      .attr('x', d => d.x0 < w / 2 ? sankeyGen.nodeWidth() + 6 : -6)
+      .attr('y', d => (d.y1 - d.y0) / 2)
+      .attr('dy', '0.35em')
+      .attr('text-anchor', d => d.x0 < w / 2 ? 'start' : 'end')
+      .text(d => d.name)
+      .style('font-size', '12px')
+      .style('pointer-events', 'none');
+  }
+  </script>
+</body>
+</html>
