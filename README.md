@@ -125,11 +125,8 @@ GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/<your-username>/olympic-multi
 ## 👤 Author
 
 **Rudra Rane**
-MSc Student, Department of Informatics, King's College London
-`k24032699@kcl.ac.uk`
+ranerudra09@gmail.com
 
-Coursework: 7CCSMSDV — Introduction to Data Visualisation
-Supervisor: Professor Rita Borgo
 
 ---
 
